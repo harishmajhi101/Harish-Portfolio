@@ -1,0 +1,75 @@
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: messages
+// Fields:
+//   - name: string (required)
+//   - email: string (required, email format)
+//   - message: string (required)
+//   - createdAt: timestamp (required)
+//   - userId: string (optional)
+//
+// Collection: projects
+// Fields:
+//   - title: string (required)
+//   - description: string (required)
+//   - tech: list (required)
+//   - github: string (optional)
+//   - demo: string (optional)
+//   - image: string (optional)
+//
+// ===============================================================
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper Functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Messages Validation
+    function isValidMessage(data) {
+      return data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.email is string && isValidEmail(data.email) &&
+             data.message is string && data.message.size() > 0 && data.message.size() < 5000 &&
+             data.createdAt is timestamp;
+    }
+
+    match /messages/{messageId} {
+      // Anyone can send a message (create)
+      allow create: if isValidMessage(request.resource.data);
+      
+      // Only admins can read/delete messages
+      allow read, delete: if isAdmin();
+      allow update: if false;
+    }
+
+    match /projects/{projectId} {
+      // Anyone can read projects
+      allow read: if true;
+      
+      // Only admins can write projects
+      allow write: if isAdmin();
+    }
+
+    match /users/{userId} {
+      allow read, write: if isOwner(userId);
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && 
+        (request.auth.token.email == "harishchandramajhi010@gmail.com" && request.auth.token.email_verified == true);
+    }
+  }
+}
